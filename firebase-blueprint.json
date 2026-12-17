@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Authorized event administrator account for HITECH TREASURE HUNT 2027.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["superadmin", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "AdminEmailAllowlist": {
+      "title": "Authorized Admin Email",
+      "description": "Email address explicitly authorized by an existing administrator to access the Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "addedBy": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["superadmin", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedBy", "role", "createdAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Admin-created participating team record with credentials reference.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "normalizedName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "accessCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "credHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "progressKey": { "type": "string", "minLength": 24, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "teamName", "normalizedName", "accessCode", "credHash", "progressKey", "isActive", "createdAt", "updatedAt"]
+    },
+    "TeamAuth": {
+      "title": "Team Auth Lookup",
+      "description": "Hashed credential lookup document keyed by SHA-256 of team name and access code.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "progressKey": { "type": "string", "minLength": 24, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "teamName", "progressKey", "isActive", "updatedAt"]
+    },
+    "PuzzleStage": {
+      "title": "Puzzle Stage",
+      "description": "Publicly renderable puzzle stage metadata without any password secrets.",
+      "type": "object",
+      "properties": {
+        "stageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "subtitle": { "type": "string", "maxLength": 140 },
+        "puzzleType": { "type": "string", "enum": ["direction_grid", "sudoku", "custom"] },
+        "instructions": { "type": "string", "maxLength": 4000 },
+        "imageAssetId": { "type": "string", "maxLength": 128 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "hintText": { "type": "string", "maxLength": 1000 },
+        "hintPublished": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stageId", "order", "title", "subtitle", "puzzleType", "instructions", "imageAssetId", "imageUrl", "hintText", "hintPublished", "enabled", "updatedAt"]
+    },
+    "PuzzleSecret": {
+      "title": "Puzzle Password Secret Hash",
+      "description": "Cryptographic password verification document keyed by SHA-256 hash of stageId and password.",
+      "type": "object",
+      "properties": {
+        "secretId": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "stageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stageType": { "type": "string", "enum": ["puzzle", "final"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["secretId", "stageId", "stageType", "updatedAt"]
+    },
+    "PuzzlePasswordMeta": {
+      "title": "Puzzle Password Metadata",
+      "description": "Admin-only record tracking whether a stage password has been configured.",
+      "type": "object",
+      "properties": {
+        "stageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stageType": { "type": "string", "enum": ["puzzle", "final"] },
+        "isConfigured": { "type": "boolean" },
+        "activeSecretId": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stageId", "stageType", "isConfigured", "activeSecretId", "updatedAt"]
+    },
+    "StoryContent": {
+      "title": "Final Mystery Story Content",
+      "description": "Admin-authored final mystery narrative unlocked after all puzzle stages.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "sections": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "sections", "isPublished", "updatedAt"]
+    },
+    "StoryImage": {
+      "title": "Story Image",
+      "description": "Ordered image attachment displayed within the Final Mystery Story.",
+      "type": "object",
+      "properties": {
+        "imageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "caption": { "type": "string", "maxLength": 240 },
+        "imageAssetId": { "type": "string", "maxLength": 128 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["imageId", "order", "caption", "imageAssetId", "imageUrl", "published", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "Uploaded Media Asset",
+      "description": "Write-once persistent image asset for puzzle sheets and mystery story illustrations.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "maxLength": 64 },
+        "dataUrl": { "type": "string", "maxLength": 920000 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "mimeType", "dataUrl", "fileName", "width", "height", "createdAt"]
+    },
+    "TeamProgress": {
+      "title": "Team Progress",
+      "description": "Independent progression record per team keyed by a high-entropy team progressKey.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "completedStageIds": { "type": "array" },
+        "currentStageNumber": { "type": "number" },
+        "finalCompleted": { "type": "boolean" },
+        "lastProofSecretId": { "type": "string", "maxLength": 64 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "teamName", "isActive", "completedStageIds", "currentStageNumber", "finalCompleted", "lastProofSecretId", "updatedAt"]
+    },
+    "EventSettings": {
+      "title": "Event Settings",
+      "description": "Global operational state controlling event lifecycle and participant access.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["draft", "active", "paused", "ended"] },
+        "maintenanceMode": { "type": "boolean" },
+        "teamLoginEnabled": { "type": "boolean" },
+        "participantAccessEnabled": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 400 },
+        "eventTagline": { "type": "string", "maxLength": 200 },
+        "eventIntro": { "type": "string", "maxLength": 1200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "maintenanceMode", "teamLoginEnabled", "participantAccessEnabled", "maintenanceMessage", "eventTagline", "eventIntro", "updatedAt"]
+    },
+    "CountdownSettings": {
+      "title": "Countdown & Victory Settings",
+      "description": "Configuration for the Final Victory message, countdown target, and celebration animation.",
+      "type": "object",
+      "properties": {
+        "endingMessage": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "targetDate": { "type": "string", "maxLength": 32 },
+        "targetTime": { "type": "string", "maxLength": 32 },
+        "celebrationEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["endingMessage", "targetDate", "targetTime", "celebrationEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin accounts with RBAC roles."
+    },
+    "/adminEmails/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminEmailAllowlist" },
+      "description": "Email allowlist of additional authorized committee administrators."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Admin-only team directory including masked/revealable access codes."
+    },
+    "/teamAuth/{credHash}": {
+      "schema": { "$ref": "#/entities/TeamAuth" },
+      "description": "SHA-256 credential lookup table preventing team enumeration."
+    },
+    "/puzzleStages/{stageId}": {
+      "schema": { "$ref": "#/entities/PuzzleStage" },
+      "description": "Ordered puzzle stages with images, instructions, and optional hints."
+    },
+    "/puzzleSecrets/{secretId}": {
+      "schema": { "$ref": "#/entities/PuzzleSecret" },
+      "description": "Cryptographic SHA-256 verification docs for puzzle and final story passwords."
+    },
+    "/puzzlePasswordMeta/{stageId}": {
+      "schema": { "$ref": "#/entities/PuzzlePasswordMeta" },
+      "description": "Admin-only status tracking whether each puzzle/final password is set."
+    },
+    "/storyContent/{docId}": {
+      "schema": { "$ref": "#/entities/StoryContent" },
+      "description": "Final Mystery Story document (main)."
+    },
+    "/storyImages/{imageId}": {
+      "schema": { "$ref": "#/entities/StoryImage" },
+      "description": "Ordered image gallery for the Final Mystery Story."
+    },
+    "/mediaAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Persistent uploaded image payloads stored separately from stage documents."
+    },
+    "/teamProgress/{progressKey}": {
+      "schema": { "$ref": "#/entities/TeamProgress" },
+      "description": "Isolated per-team progression records validated server-side against puzzleSecrets."
+    },
+    "/eventSettings/{docId}": {
+      "schema": { "$ref": "#/entities/EventSettings" },
+      "description": "Global event activation, pause, maintenance, and access controls."
+    },
+    "/countdownSettings/{docId}": {
+      "schema": { "$ref": "#/entities/CountdownSettings" },
+      "description": "Final Victory Marathi message, live countdown target, and celebration toggle."
+    }
+  }
+}

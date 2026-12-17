@@ -1,0 +1,383 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helper Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidEmailKey(emailId) {
+      return emailId is string && emailId.size() >= 3 && emailId.size() <= 254 && emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'parthpise67@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email is string && request.auth.token.email_verified == true && exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower())))
+      );
+    }
+
+    function isValidAdminEmailAllowlist(data) {
+      return data.keys().hasAll(['email', 'addedBy', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'addedBy', 'role', 'createdAt'])
+        && isValidEmailKey(data.email)
+        && data.addedBy is string && data.addedBy.size() >= 3 && data.addedBy.size() <= 254
+        && (data.role == 'superadmin' || data.role == 'admin')
+        && data.createdAt is timestamp;
+    }
+
+    function isEventLiveForParticipants() {
+      return exists(/databases/$(database)/documents/eventSettings/main)
+        && get(/databases/$(database)/documents/eventSettings/main).data.status == 'active'
+        && get(/databases/$(database)/documents/eventSettings/main).data.participantAccessEnabled == true
+        && get(/databases/$(database)/documents/eventSettings/main).data.maintenanceMode == false;
+    }
+
+    function isTeamLoginAllowed() {
+      return exists(/databases/$(database)/documents/eventSettings/main)
+        && get(/databases/$(database)/documents/eventSettings/main).data.teamLoginEnabled == true
+        && get(/databases/$(database)/documents/eventSettings/main).data.participantAccessEnabled == true
+        && get(/databases/$(database)/documents/eventSettings/main).data.maintenanceMode == false
+        && get(/databases/$(database)/documents/eventSettings/main).data.status == 'active';
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (data.role == 'superadmin' || data.role == 'admin')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['teamId', 'teamName', 'normalizedName', 'accessCode', 'credHash', 'progressKey', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['teamId', 'teamName', 'normalizedName', 'accessCode', 'credHash', 'progressKey', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidId(data.teamId)
+        && data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 80
+        && data.normalizedName is string && data.normalizedName.size() >= 2 && data.normalizedName.size() <= 80
+        && data.accessCode is string && data.accessCode.size() >= 4 && data.accessCode.size() <= 64
+        && isValidSha256(data.credHash)
+        && isValidId(data.progressKey) && data.progressKey.size() >= 24 && data.progressKey.size() <= 64
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamAuth(data) {
+      return data.keys().hasAll(['teamId', 'teamName', 'progressKey', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['teamId', 'teamName', 'progressKey', 'isActive', 'updatedAt'])
+        && isValidId(data.teamId)
+        && data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 80
+        && isValidId(data.progressKey) && data.progressKey.size() >= 24 && data.progressKey.size() <= 64
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPuzzleStage(data) {
+      return data.keys().hasAll(['stageId', 'order', 'title', 'subtitle', 'puzzleType', 'instructions', 'imageAssetId', 'imageUrl', 'hintText', 'hintPublished', 'enabled', 'updatedAt'])
+        && data.keys().hasOnly(['stageId', 'order', 'title', 'subtitle', 'puzzleType', 'instructions', 'imageAssetId', 'imageUrl', 'hintText', 'hintPublished', 'enabled', 'updatedAt'])
+        && isValidId(data.stageId)
+        && data.order is int && data.order >= 1 && data.order <= 50
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.subtitle is string && data.subtitle.size() <= 140
+        && (data.puzzleType == 'direction_grid' || data.puzzleType == 'sudoku' || data.puzzleType == 'custom')
+        && data.instructions is string && data.instructions.size() <= 4000
+        && data.imageAssetId is string && data.imageAssetId.size() <= 128
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && data.hintText is string && data.hintText.size() <= 1000
+        && data.hintPublished is bool
+        && data.enabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPuzzleSecret(data) {
+      return data.keys().hasAll(['secretId', 'stageId', 'stageType', 'updatedAt'])
+        && data.keys().hasOnly(['secretId', 'stageId', 'stageType', 'updatedAt'])
+        && isValidSha256(data.secretId)
+        && isValidId(data.stageId)
+        && (data.stageType == 'puzzle' || data.stageType == 'final')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPuzzlePasswordMeta(data) {
+      return data.keys().hasAll(['stageId', 'stageType', 'isConfigured', 'activeSecretId', 'updatedAt'])
+        && data.keys().hasOnly(['stageId', 'stageType', 'isConfigured', 'activeSecretId', 'updatedAt'])
+        && isValidId(data.stageId)
+        && (data.stageType == 'puzzle' || data.stageType == 'final')
+        && data.isConfigured is bool
+        && data.activeSecretId is string && data.activeSecretId.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryContent(data) {
+      return data.keys().hasAll(['title', 'subtitle', 'sections', 'isPublished', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'sections', 'isPublished', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.subtitle is string && data.subtitle.size() <= 240
+        && data.sections is list && data.sections.size() <= 40
+        && (data.sections.size() == 0 || data.sections[0] is map)
+        && data.isPublished is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryImage(data) {
+      return data.keys().hasAll(['imageId', 'order', 'caption', 'imageAssetId', 'imageUrl', 'published', 'updatedAt'])
+        && data.keys().hasOnly(['imageId', 'order', 'caption', 'imageAssetId', 'imageUrl', 'published', 'updatedAt'])
+        && isValidId(data.imageId)
+        && data.order is int && data.order >= 0 && data.order <= 50
+        && data.caption is string && data.caption.size() <= 240
+        && data.imageAssetId is string && data.imageAssetId.size() <= 128
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && data.published is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['assetId', 'mimeType', 'dataUrl', 'fileName', 'width', 'height', 'createdAt'])
+        && data.keys().hasOnly(['assetId', 'mimeType', 'dataUrl', 'fileName', 'width', 'height', 'createdAt'])
+        && isValidId(data.assetId)
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 64
+        && data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 920000
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.width is int && data.width >= 1 && data.width <= 8000
+        && data.height is int && data.height >= 1 && data.height <= 8000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTeamProgress(data) {
+      return data.keys().hasAll(['teamId', 'teamName', 'isActive', 'completedStageIds', 'currentStageNumber', 'finalCompleted', 'lastProofSecretId', 'updatedAt'])
+        && data.keys().hasOnly(['teamId', 'teamName', 'isActive', 'completedStageIds', 'currentStageNumber', 'finalCompleted', 'lastProofSecretId', 'startedAt', 'completedAt', 'updatedAt'])
+        && isValidId(data.teamId)
+        && data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 80
+        && data.isActive is bool
+        && data.completedStageIds is list && data.completedStageIds.size() <= 50
+        && (data.completedStageIds.size() == 0 || data.completedStageIds[0] is string)
+        && data.currentStageNumber is int && data.currentStageNumber >= 1 && data.currentStageNumber <= 51
+        && data.finalCompleted is bool
+        && data.lastProofSecretId is string && data.lastProofSecretId.size() <= 64
+        && (!('startedAt' in data) || data.startedAt == null || data.startedAt is timestamp)
+        && (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEventSettings(data) {
+      return data.keys().hasAll(['status', 'maintenanceMode', 'teamLoginEnabled', 'participantAccessEnabled', 'maintenanceMessage', 'eventTagline', 'eventIntro', 'updatedAt'])
+        && data.keys().hasOnly(['status', 'maintenanceMode', 'teamLoginEnabled', 'participantAccessEnabled', 'maintenanceMessage', 'eventTagline', 'eventIntro', 'updatedAt'])
+        && (data.status == 'draft' || data.status == 'active' || data.status == 'paused' || data.status == 'ended')
+        && data.maintenanceMode is bool
+        && data.teamLoginEnabled is bool
+        && data.participantAccessEnabled is bool
+        && data.maintenanceMessage is string && data.maintenanceMessage.size() <= 400
+        && data.eventTagline is string && data.eventTagline.size() <= 200
+        && data.eventIntro is string && data.eventIntro.size() <= 1200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCountdownSettings(data) {
+      return data.keys().hasAll(['endingMessage', 'targetDate', 'targetTime', 'celebrationEnabled', 'updatedAt'])
+        && data.keys().hasOnly(['endingMessage', 'targetDate', 'targetTime', 'celebrationEnabled', 'updatedAt'])
+        && data.endingMessage is string && data.endingMessage.size() >= 1 && data.endingMessage.size() <= 500
+        && data.targetDate is string && data.targetDate.size() <= 32
+        && data.targetTime is string && data.targetTime.size() <= 32
+        && data.celebrationEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPuzzleUnlockSecret(secretId) {
+      let secret = get(/databases/$(database)/documents/puzzleSecrets/$(secretId)).data;
+      return secret.stageType == 'puzzle'
+        && !(secret.stageId in existing().completedStageIds)
+        && (secret.stageId in incoming().completedStageIds)
+        && exists(/databases/$(database)/documents/puzzleStages/$(secret.stageId))
+        && get(/databases/$(database)/documents/puzzleStages/$(secret.stageId)).data.enabled == true;
+    }
+
+    function isValidPuzzleUnlockTransition() {
+      return existing().isActive == true
+        && existing().finalCompleted == false
+        && incoming().finalCompleted == false
+        && incoming().teamId == existing().teamId
+        && incoming().teamName == existing().teamName
+        && incoming().isActive == existing().isActive
+        && incoming().diff(existing()).affectedKeys().hasOnly(['completedStageIds', 'currentStageNumber', 'lastProofSecretId', 'startedAt', 'updatedAt'])
+        && incoming().currentStageNumber == existing().currentStageNumber + 1
+        && incoming().completedStageIds.size() == existing().completedStageIds.size() + 1
+        && incoming().updatedAt == request.time
+        && (
+          (!('startedAt' in existing()) || existing().startedAt == null)
+            ? (!('startedAt' in incoming()) || incoming().startedAt == null || incoming().startedAt == request.time)
+            : (incoming().startedAt == existing().startedAt)
+        )
+        && isValidSha256(incoming().lastProofSecretId)
+        && exists(/databases/$(database)/documents/puzzleSecrets/$(incoming().lastProofSecretId))
+        && isValidPuzzleUnlockSecret(incoming().lastProofSecretId);
+    }
+
+    function isValidFinalVictoryTransition() {
+      return existing().isActive == true
+        && existing().finalCompleted == false
+        && incoming().finalCompleted == true
+        && incoming().teamId == existing().teamId
+        && incoming().teamName == existing().teamName
+        && incoming().isActive == existing().isActive
+        && incoming().currentStageNumber == existing().currentStageNumber
+        && incoming().completedStageIds == existing().completedStageIds
+        && incoming().diff(existing()).affectedKeys().hasOnly(['finalCompleted', 'lastProofSecretId', 'completedAt', 'updatedAt'])
+        && incoming().updatedAt == request.time
+        && incoming().completedAt == request.time
+        && isValidSha256(incoming().lastProofSecretId)
+        && exists(/databases/$(database)/documents/puzzleSecrets/$(incoming().lastProofSecretId))
+        && get(/databases/$(database)/documents/puzzleSecrets/$(incoming().lastProofSecretId)).data.stageType == 'final';
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isValidAdminUser(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId) && isValidAdminUser(incoming()) && isAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    match /adminEmails/{emailId} {
+      allow get: if isValidEmailKey(emailId) && (
+        isAdmin() ||
+        (isSignedIn() && request.auth.token.email is string && request.auth.token.email.lower() == emailId && request.auth.token.email_verified == true)
+      );
+      allow list: if isAdmin();
+      allow create: if isValidEmailKey(emailId) && isValidAdminEmailAllowlist(incoming()) && isAdmin() && incoming().email == emailId && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidEmailKey(emailId) && isAdmin();
+    }
+
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(teamId) && isValidTeam(incoming()) && isAdmin() && incoming().teamId == teamId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(teamId) && isValidTeam(incoming()) && isAdmin() && incoming().teamId == existing().teamId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(teamId) && isAdmin();
+    }
+
+    match /teamAuth/{credHash} {
+      allow get: if isValidSha256(credHash) && (isAdmin() || isTeamLoginAllowed());
+      allow list: if isAdmin();
+      allow create: if isValidSha256(credHash) && isValidTeamAuth(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidSha256(credHash) && isValidTeamAuth(incoming()) && isAdmin() && incoming().teamId == existing().teamId && incoming().updatedAt == request.time;
+      allow delete: if isValidSha256(credHash) && isAdmin();
+    }
+
+    match /puzzleStages/{stageId} {
+      allow get: if isValidId(stageId) && (isAdmin() || resource.data.enabled == true);
+      allow list: if isAdmin() || resource.data.enabled == true;
+      allow create: if isValidId(stageId) && isValidPuzzleStage(incoming()) && isAdmin() && incoming().stageId == stageId && incoming().updatedAt == request.time;
+      allow update: if isValidId(stageId) && isValidPuzzleStage(incoming()) && isAdmin() && incoming().stageId == existing().stageId && incoming().updatedAt == request.time;
+      allow delete: if isValidId(stageId) && isAdmin();
+    }
+
+    match /puzzleSecrets/{secretId} {
+      allow get: if isValidSha256(secretId) && (isAdmin() || isEventLiveForParticipants());
+      allow list: if isAdmin();
+      allow create: if isValidSha256(secretId) && isValidPuzzleSecret(incoming()) && isAdmin() && incoming().secretId == secretId && incoming().updatedAt == request.time;
+      allow update: if isValidSha256(secretId) && isValidPuzzleSecret(incoming()) && isAdmin() && incoming().secretId == existing().secretId && incoming().updatedAt == request.time;
+      allow delete: if isValidSha256(secretId) && isAdmin();
+    }
+
+    match /puzzlePasswordMeta/{stageId} {
+      allow get: if isValidId(stageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(stageId) && isValidPuzzlePasswordMeta(incoming()) && isAdmin() && incoming().stageId == stageId && incoming().updatedAt == request.time;
+      allow update: if isValidId(stageId) && isValidPuzzlePasswordMeta(incoming()) && isAdmin() && incoming().stageId == existing().stageId && incoming().updatedAt == request.time;
+      allow delete: if isValidId(stageId) && isAdmin();
+    }
+
+    match /storyContent/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || resource.data.isPublished == true);
+      allow list: if isAdmin();
+      allow create: if isValidId(docId) && isValidStoryContent(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidStoryContent(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /storyImages/{imageId} {
+      allow get: if isValidId(imageId) && (isAdmin() || resource.data.published == true);
+      allow list: if isAdmin() || resource.data.published == true;
+      allow create: if isValidId(imageId) && isValidStoryImage(incoming()) && isAdmin() && incoming().imageId == imageId && incoming().updatedAt == request.time;
+      allow update: if isValidId(imageId) && isValidStoryImage(incoming()) && isAdmin() && incoming().imageId == existing().imageId && incoming().updatedAt == request.time;
+      allow delete: if isValidId(imageId) && isAdmin();
+    }
+
+    match /mediaAssets/{assetId} {
+      allow get: if isValidId(assetId);
+      allow list: if isAdmin();
+      allow create: if isValidId(assetId) && isValidMediaAsset(incoming()) && isAdmin() && incoming().assetId == assetId && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    match /teamProgress/{progressKey} {
+      allow get: if isValidId(progressKey) && (isAdmin() || progressKey.size() >= 24);
+      allow list: if isAdmin();
+      allow create: if isValidId(progressKey) && progressKey.size() >= 24 && isValidTeamProgress(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(progressKey) && isValidTeamProgress(incoming()) && (
+        (isAdmin() && incoming().teamId == existing().teamId && incoming().updatedAt == request.time) ||
+        (isEventLiveForParticipants() && (isValidPuzzleUnlockTransition() || isValidFinalVictoryTransition()))
+      );
+      allow delete: if isValidId(progressKey) && isAdmin();
+    }
+
+    match /eventSettings/{docId} {
+      allow get: if isValidId(docId) && (docId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(docId) && isValidEventSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidEventSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /countdownSettings/{docId} {
+      allow get: if isValidId(docId) && (docId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(docId) && isValidCountdownSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidCountdownSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // Startup connection check path
+    match /test/connection {
+      allow read: if false;
+      allow write: if false;
+    }
+  }
+}

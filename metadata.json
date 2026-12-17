@@ -1,0 +1,6 @@
+{
+  "name": "HITECH TREASURE HUNT 2027",
+  "description": "Official online college Treasure Hunt platform by HITECH COMPUTER featuring sequential puzzle stages, admin-managed team credentials, mystery story finale, and live victory countdown.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
